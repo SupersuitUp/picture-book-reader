@@ -1,0 +1,77 @@
+{
+  "name": "@supersuit/picture-book-reader",
+  "version": "0.1.0",
+  "description": "A page-turning, listen-along picture book reader for React. Pass a book manifest and where its art and narration live; get a flip book with word-by-word narration highlight, deep links, reading events and a print hook. Also ships a self-contained browser bundle, mountReader(element, props), for pages with no React build.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./mount": {
+      "types": "./dist/mount.d.ts",
+      "import": "./dist/mount.js"
+    },
+    "./mount.global.js": "./dist/mount.global.js",
+    "./reader.css": "./dist/reader.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup && node scripts/copy-css.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19",
+    "react-pageflip": "^2.0.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SupersuitUp/picture-book-reader.git"
+  },
+  "homepage": "https://github.com/SupersuitUp/picture-book-reader#readme",
+  "bugs": {
+    "url": "https://github.com/SupersuitUp/picture-book-reader/issues"
+  },
+  "keywords": [
+    "picture-book",
+    "flipbook",
+    "react",
+    "page-flip",
+    "narration",
+    "read-along"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "packageManager": "pnpm@10.28.1",
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "^21.0.4",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "react-pageflip": "^2.0.3",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

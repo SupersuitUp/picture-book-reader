@@ -1,0 +1,1093 @@
+/* picture-book-reader — structural styles for the flip-book reader.
+   Theme tokens default here on `.pbr-stage` and are overridable per book via
+   inline CSS vars (manifest.theme). No global html/body rules: the host app
+   owns those. Universe flourishes (e.g. the Nation of Fire wisp) live in the
+   extension package, not here. */
+
+.pbr-stage {
+  --desk: #16110b;
+  --desk-glow: #2c2113;
+  --paper: #faf4e8;
+  --ink: #2e2a24;
+  --gold: #d9a441;
+  --gold-deep: #c2a15c;
+  --wisp: #ffe9b8;
+
+  position: relative;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 0;
+  color: var(--paper);
+  background-color: var(--desk);
+  background-image: radial-gradient(ellipse 90% 65% at 50% 42%, var(--desk-glow) 0%, rgba(44,33,19,0.35) 45%, transparent 75%),
+    radial-gradient(ellipse 40% 25% at 50% 38%, rgba(255,233,184,0.10) 0%, transparent 70%);
+  background-attachment: fixed;
+}
+/* paper grain over the desk */
+.pbr-stage::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.pbr-column { width: 100%; max-width: 42rem; margin: 0 auto; padding: 0 1rem; }
+
+/* CJK fallbacks appended after the Latin serifs: Latin glyphs still use
+   Fraunces/Alegreya; any CJK glyph (e.g. a Chinese poem or note in a caption)
+   falls through to a system CJK font instead of a tofu box. */
+.font-display { font-family: var(--font-fraunces), Georgia, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", serif; }
+.font-body { font-family: var(--font-alegreya), Georgia, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", serif; }
+
+/* the book has real volume on the desk: a layered contact->mid->far shadow for
+   weight, plus a soft warm glow that lifts it off the dark desk (a black shadow
+   alone barely reads on the near-black background). Applies to every book. */
+.book-shadow {
+  filter:
+    drop-shadow(0 3px 8px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 24px 46px rgba(0, 0, 0, 0.6))
+    drop-shadow(0 56px 96px rgba(0, 0, 0, 0.42))
+    drop-shadow(0 0 64px rgba(255, 238, 205, 0.12));
+}
+
+/* TOUCH DEVICES: the same shadow, WITHOUT a filter around the page curl.
+   2026-11-30, Gary on iPhone Safari: a page turn froze halfway on screen while
+   the counter and the left page moved on, in both orientations, on this reader
+   and on the legacy honestaibook.com one. StPageFlip rewrites every page's style
+   on every animation frame, so the DOM cannot stay half-turned; WebKit's PAINT of
+   the turning page went stale. The one thing both readers share around the curl
+   is the `filter` above on the flipbook's own ancestor, which makes WebKit redo
+   four large blurs over the whole book on every frame of every turn (and is the
+   same subtree Playwright's WebKit cannot paint at all at 2x/3x pixel density).
+   So on touch devices the filter goes, and .book-silhouette, a sibling BEHIND
+   the book that holds no pages, casts the identical shadow with box-shadow. It
+   takes the cover's and the end's single-page shape from its modifier classes.
+   Desktop keeps the filter exactly as it was. The layers below must match the
+   drop-shadow layers above one for one (reader-touch-shadow.test.ts). */
+.book-silhouette { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .book-shadow { filter: none; }
+  .book-silhouette {
+    display: block;
+    position: absolute;
+    top: 0; bottom: 0; left: 0; right: 0;
+    pointer-events: none;
+    box-shadow:
+      0 3px 8px rgba(0, 0, 0, 0.5),
+      0 24px 46px rgba(0, 0, 0, 0.6),
+      0 56px 96px rgba(0, 0, 0, 0.42),
+      0 0 64px rgba(255, 238, 205, 0.12);
+  }
+  /* the closed book shows one page: the cover on the right, the back cover on the left */
+  .book-silhouette.is-cover { left: 50%; }
+  .book-silhouette.is-end { right: 50%; }
+}
+
+.page { background: var(--paper); overflow: hidden; position: relative; container-type: inline-size; }
+.page img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* full-spread mode: one landscape illustration spans BOTH pages. */
+.spread-halfwrap { position: absolute; inset: 0; overflow: hidden; }
+.page .spread-halfwrap .spread-full {
+  position: absolute; top: 0; left: 0;
+  width: 200%; height: 100%; max-width: none; object-fit: cover; display: block;
+}
+.page--spread-r .spread-halfwrap .spread-full { left: -100%; }
+
+/* The gutter shading: a soft gradient down the inner edge of each page, hinting at
+   the shadow of a spine without drawing a seam through the art. KEPT but SOFTENED
+   from 0.16 to 0.07 alpha (Gary, 2026-07-31: first "don't skeumorphically add a
+   crease in middle of spreads", then "actually just keep it, just make it a little
+   less opaque"). It was briefly removed outright; the objection was the STRENGTH of
+   it, not the idea. On a full-spread book one painting spans both pages, so this
+   sits on top of continuous artwork and has to stay a hint rather than a fold. */
+.page--left::after, .page--right::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 7%; pointer-events: none;
+}
+.page--left::after { right: 0; background: linear-gradient(to right, transparent, rgba(46,42,36,0.07)); }
+.page--right::after { left: 0; background: linear-gradient(to left, transparent, rgba(46,42,36,0.07)); }
+
+/* StPageFlip stomps the page element's display with inline block/none,
+   so the centering lives on an inner wrapper it never touches. */
+.page--plate .plate-inner {
+  width: 100%; height: 100%; position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; color: var(--ink); padding: 9%; gap: 1.1rem;
+}
+
+.rise { opacity: 0; transform: translateY(14px); animation: rise 0.9s cubic-bezier(0.2,0.7,0.2,1) forwards; }
+@keyframes rise { to { opacity: 1; transform: translateY(0); } }
+
+/* The control strip mounts only on engagement (see BookReader.tsx), so the
+   fixed glass bars below fade in quietly instead of popping. Opacity only:
+   the bars are position:fixed and must not slide. */
+@keyframes controls-in { from { opacity: 0; } to { opacity: 1; } }
+
+.caption-swap { animation: caption-in 0.55s ease forwards; }
+@keyframes caption-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.nav-btn {
+  color: var(--gold-deep);
+  border: 1px solid rgba(194,161,92,0.35);
+  border-radius: 9999px;
+  width: 2.75rem; height: 2.75rem;
+  display: grid; place-items: center;
+  transition: background .25s ease, color .25s ease, border-color .25s ease;
+}
+.nav-btn:hover { background: rgba(217,164,65,0.12); color: var(--wisp); border-color: rgba(217,164,65,0.7); }
+
+/* The arrows live ON the spread, at every viewport. Absolutely positioned
+   children of .book-shadow (position: relative, and its in-flow content is
+   exactly the flipbook), so they track the rendered art box wherever the
+   aspect fit puts it: vertically centered on the artwork itself, straddling
+   its left and right edges (Gary, 2026-08-07). They are engagement-gated
+   with the rest of the chrome (see BookReader.tsx) and fade in on mount.
+   controls-in, not rise: rise animates transform, which would fight the
+   centering translate. */
+.nav-btn--prev, .nav-btn--next {
+  position: absolute;
+  top: 50%;
+  z-index: 7; /* above the art, the caption plate (5) and the karaoke line (6) */
+  background: rgba(22, 17, 11, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: controls-in 0.5s ease both;
+}
+.nav-btn--prev { left: 0; transform: translate(-50%, -50%); }
+.nav-btn--next { right: 0; transform: translate(50%, -50%); }
+/* A rare short-and-wide window can put the art edge within half an arrow of
+   the viewport edge; clip instead of growing a horizontal scrollbar. */
+.pbr-stage { overflow-x: clip; }
+
+/* ---- on-page caption plate ---- */
+.page-caption {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  z-index: 5;
+  /* theme-driven plate: a translucent wash of the book's OWN paper, so a
+     light-paper book (Nation of Fire) gets a cream plate under dark ink, and a
+     dark-paper book (Christofuturism) gets a dark plate under light ink. A
+     hardcoded cream plate made light-ink captions unreadable on bright spreads. */
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  border-radius: 3px;
+  padding: 0.7em 0.9em;
+  color: var(--ink);
+  text-align: center;
+  font-size: clamp(9.5px, 1.3vw, 13.5px);
+  font-size: 2.8cqw;
+  line-height: 1.55;
+  box-shadow: 0 1px 8px rgba(46, 42, 36, 0.08);
+}
+.page-caption--bottom { bottom: 5%; }
+.page-caption--top { top: 5%; }
+.page-caption--center { top: 50%; transform: translateY(-50%); }
+/* Corner captions are NOT the full-width band: they anchor to one side and cap
+   their width, so the art shows through the rest of the page. Left-aligned inside
+   the box, which reads better than centered in a narrow column. */
+.page-caption--bottom-right, .page-caption--top-right { left: auto; right: 6%; max-width: 44%; text-align: left; }
+.page-caption--bottom-left,  .page-caption--top-left  { right: auto; left: 6%;  max-width: 44%; text-align: left; }
+.page-caption--bottom-right, .page-caption--bottom-left { bottom: 5%; }
+.page-caption--top-right,    .page-caption--top-left    { top: 5%; }
+.page-caption p + p { margin-top: 0.35em; }
+
+/* ---- touch device in LANDSCAPE: captions move to the TOP ----
+   In landscape the playback pill is `position: fixed` at the bottom of the
+   viewport, and the spread fills the screen, so a bottom-anchored caption sits
+   directly underneath the pill and is unreadable: on a phone the two overlap
+   almost exactly (Gary, 2026-07-31, reading Two Angels and a Forklift on a
+   phone, where "And on those quiet nights," was completely covered).
+
+   Scoped by VIEWPORT HEIGHT, matching this file's existing 700px breakpoint
+   rather than introducing a second convention: a phone or small tablet in
+   landscape is SHORT (Gary's screenshot is 2868x1320 at 2x, so about 660px
+   tall), while a desktop landscape window is tall enough that the pill clears
+   the caption. Moving text on a laptop nobody complained about is a regression.
+
+   Only BOTTOM and CENTER anchors move. Top anchors are already clear, and the
+   corner variants keep their own left/right anchoring so a caption written to
+   sit beside a figure does not jump across the page. */
+@media (orientation: landscape) and (max-height: 700px) {
+  .page-caption--bottom,
+  .page-caption--bottom-left,
+  .page-caption--bottom-right,
+  .page-caption--center {
+    top: 4%;
+    bottom: auto;
+    transform: none;
+  }
+
+  /* THE READ-ALONG LINE HAS TO MOVE TOO, and this is the one that actually shows
+     while audio plays. `.pbr-stage.is-karaoke` sets `.page-caption` to opacity 0
+     and the visible text becomes `.karaoke-slot`, so moving only the caption
+     plate moves an invisible element and nothing changes on screen. Fixed after
+     exactly that: the first attempt at this rule targeted the plate alone and the
+     line stayed under the control pill (2026-07-31).
+
+     The slot sits at `bottom: 3.5%` INSIDE the art box, which clears the fixed
+     control bar on a tall viewport. On a short landscape one the art box bottom
+     and the bar occupy the same band, so the line goes to the top instead. */
+  .karaoke-slot {
+    top: 3.5%;
+    bottom: auto;
+  }
+}
+
+/* ---- landscape: the spread fills the screen; controls float ---- */
+@media (orientation: landscape) {
+  .pbr-stage { padding: 0.5rem 0; }
+  .pbr-column { max-width: none; }
+  .book-shadow { max-width: min(96vw, (100vh - 80px) * 1.5); }
+
+  .controls {
+    /* was `animation: none; opacity: 1`: fine while the strip was always in
+       the DOM, a hard pop now that it mounts on engagement */
+    animation: controls-in 0.6s ease 0.05s both !important;
+    transform: none !important;
+    position: fixed;
+    left: 0; right: 0;
+    bottom: clamp(6px, 1.6vh, 16px);
+    width: fit-content;
+    margin: 0 auto !important;
+    z-index: 20;
+  }
+  .controls > .controls-playback {
+    gap: 0.55rem !important;
+    background: rgba(22, 17, 11, 0.72);
+    border: 1px solid rgba(194, 161, 92, 0.28);
+    border-radius: 999px;
+    padding: 0.3rem 0.95rem;
+  }
+  .controls p, .controls .counter-slot { font-size: 0.7rem; opacity: 0.9; }
+  .controls .counter-slot { width: 7.5rem; }
+  .listen-btn { width: 2.5rem; height: 2.5rem; }
+  /* arrows: no per-query rules; they sit on the spread box (base rules above) */
+}
+
+/* CTA hints (first page + final page) and restart control */
+.cta-hint {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  max-width: 34ch; text-align: center; cursor: pointer;
+  background: none; border: none; padding: 0.2rem 0.6rem;
+  color: #ffffff; opacity: 0.95; font-size: 0.86rem; line-height: 1.5;
+}
+.cta-hint--share { color: #ffffff; }
+.cta-hint:hover { opacity: 1; }
+.cta-hint__action {
+  color: var(--gold-deep); letter-spacing: 0.18em; font-size: 0.8rem;
+  border-bottom: 1px solid rgba(217, 164, 65, 0.5); padding-bottom: 2px;
+}
+.cta-hint:hover .cta-hint__action { border-bottom-color: var(--gold-deep); }
+.restart-btn { background: none; border: none; cursor: pointer; }
+.restart-btn:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* listen-along toggle */
+.listen-btn {
+  color: var(--gold-deep);
+  border: 1px solid rgba(217, 164, 65, 0.45);
+  border-radius: 999px;
+  width: 2.4rem; height: 2.4rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.8rem; cursor: pointer; background: none;
+  transition: background 0.2s, border-color 0.2s;
+}
+.listen-btn:hover { background: rgba(217, 164, 65, 0.12); border-color: rgba(217, 164, 65, 0.8); }
+.listen-btn--on { background: rgba(217, 164, 65, 0.18); border-color: var(--gold-deep); }
+
+/* opening hint floats in the empty left half beside the closed cover */
+.cta-hint--open {
+  position: absolute;
+  left: 4%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38%;
+  max-width: 34ch;
+  z-index: 5;
+}
+@media (max-width: 640px) {
+  .cta-hint--open { width: 44%; left: 2%; font-size: 0.72rem; }
+}
+
+/* the facing right half at the end becomes ONE composed back-cover panel:
+   the book's own art (blurred, gold-graded) behind a title reminder + the
+   three actions (Read again / Sign the guestbook / Share). No more void. */
+/* AMBIENT, not a printed page: the panel fills the facing half edge-to-edge
+   and blends into the reader — no card border, no radius, no page shadow. */
+.backcover {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 47%;
+  z-index: 5;
+  overflow: hidden;
+  display: flex;
+  container-type: inline-size;
+}
+.backcover--front { right: auto; left: 0; transition: opacity 0.4s ease; }
+/* the front invitation fades out the instant Begin reading / Listen along is
+   clicked, before the page even turns. */
+.backcover.is-hidden { opacity: 0; pointer-events: none; }
+.backcover-tint {
+  position: absolute; inset: 0;
+  background-size: cover; background-position: center;
+  filter: saturate(0.68) brightness(0.32) blur(26px);
+  transform: scale(1.16);
+}
+/* radial darkening only — soft ambient wash, no hard framed edge. The seam
+   side is feathered so the panel melts into the page rather than abutting it. */
+.backcover-veil {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(80% 62% at 50% 30%, rgba(21, 15, 9, 0.24), rgba(14, 10, 6, 0.86)),
+    linear-gradient(90deg, rgba(13, 10, 6, 0.96) 0%, rgba(19, 14, 8, 0.32) 22%, rgba(19, 14, 8, 0.22) 100%);
+}
+.backcover--front .backcover-veil {
+  background:
+    radial-gradient(80% 62% at 50% 30%, rgba(21, 15, 9, 0.24), rgba(14, 10, 6, 0.86)),
+    linear-gradient(270deg, rgba(13, 10, 6, 0.96) 0%, rgba(19, 14, 8, 0.32) 22%, rgba(19, 14, 8, 0.22) 100%);
+}
+.backcover-hook {
+  font-family: inherit; font-style: italic; color: var(--wgold, #f4e3b6);
+  font-size: 4.6cqw; line-height: 1.3; max-width: 22ch; margin: 0;
+}
+.backcover-inner {
+  position: relative; z-index: 2; flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.4rem; text-align: center; padding: 9% 11%;
+}
+/* END panel floats bare over the back-cover art (no dark slab, Gary 2026-07-20):
+   a soft shadow keeps the floating title + buttons legible on any closing image */
+/* The SOLID button is deliberately excluded: this shadow exists to keep LIGHT text
+   legible while it floats over arbitrary closing art, but the solid button carries its
+   own contrast (dark #231a08 text on a filled gold pill). A dark blur under dark text
+   on a light fill reads as a muddy emboss, not as legibility. Gary, 2026-07-23. */
+.backcover:not(.backcover--front) .backcover-inner :is(.backcover-end, .backcover-title, .backcover-sub),
+.backcover:not(.backcover--front) .backcover-btn:not(.backcover-btn--solid) {
+  text-shadow: 0 1px 12px rgba(10, 7, 3, 0.72), 0 1px 3px rgba(10, 7, 3, 0.9);
+}
+.backcover-btn--solid { text-shadow: none; }
+.backcover-end {
+  font-size: 3.4cqw; letter-spacing: 0.34em; text-transform: uppercase;
+  color: rgba(217, 164, 65, 0.72);
+}
+.backcover-title {
+  font-size: 9cqw; font-style: italic; line-height: 1.08;
+  color: var(--wgold, #f4e3b6); text-wrap: balance; margin: 0.1rem 0 0;
+}
+.backcover-sub {
+  font-size: 4cqw; font-style: italic; color: #cabda0; max-width: 26ch; margin: 0;
+}
+.backcover-rule {
+  width: 16cqw; height: 1px; margin: 0.7rem 0 0.3rem;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+.backcover-acts {
+  display: flex; flex-direction: column; gap: 3cqw;
+  width: min(78cqw, 22rem); margin-top: 0.5rem;
+}
+.backcover-btn {
+  /* NEVER let the label wrap: "Begin reading →" was dropping its arrow onto a
+     second line. Two things had to change together. nowrap alone would only
+     have turned the wrap into an overflow, because the font-size is cqw-based
+     (it grows with the container) while .backcover-acts caps its width at
+     min(78cqw, 22rem) — so once 22rem wins, the text keeps growing and the
+     pill does not. Capping the font in rem makes the two agree in both
+     regimes, and nowrap then guarantees the arrow stays put. */
+  font-size: min(3.6cqw, 1.05rem); letter-spacing: 0.16em; text-transform: uppercase;
+  white-space: nowrap;
+  padding: 0.72em 1em; border-radius: 999px;
+  border: 1px solid rgba(217, 164, 65, 0.34);
+  background: rgba(217, 164, 65, 0.06); color: var(--wgold, #f4e3b6);
+  cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.backcover-btn:hover { background: rgba(217, 164, 65, 0.14); border-color: rgba(217, 164, 65, 0.8); }
+/* The Listen along play mark. It is an inline SVG rather than the character
+   U+25B6, because iOS gives that codepoint EMOJI presentation and the button
+   rendered a blue platform play-badge beside gold serif type on every book.
+   Sized in em so it tracks the cqw-based label, and it inherits currentColor
+   so it is gold on the outline button and dark on the solid one. The optical
+   gap is set here rather than with a space in the markup: a literal space
+   before an inline SVG collapses unpredictably at these letter-spacings. */
+.backcover-btn-glyph {
+  display: inline-block;
+  vertical-align: -0.02em;
+  margin-right: 0.5em;
+  flex: none;
+}
+.backcover-btn--solid {
+  background: var(--gold); color: #231a08; border-color: var(--gold); font-weight: 700;
+}
+.backcover-btn--solid:hover { background: var(--gold-deep, #c8912f); }
+/* the guestbook, opened in place inside the back cover */
+.backcover-guest {
+  position: relative; z-index: 2; flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 0.4rem; padding: 6% 6% 5%;
+}
+.backcover-back {
+  align-self: flex-start; font-size: 3.4cqw; letter-spacing: 0.14em;
+  color: var(--wgold, #f4e3b6); background: none; border: none; cursor: pointer; padding: 0.2rem 0;
+}
+.backcover-guestscroll { flex: 1; width: 100%; overflow-y: auto; }
+@media (max-width: 640px) {
+  .backcover { width: 44%; right: 2%; }
+}
+
+/* --- cover --- */
+.page--cover { background: #fcf5e2; }
+.page--cover .cover-art {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center; z-index: 0;
+}
+
+/* --- illustration (art-and-text left half) --- */
+.page--art { background: var(--paper); }
+.art-img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+  display: block;
+}
+
+/* --- text page (art-and-text right half) --- */
+.page--text { background: var(--paper); }
+.text-inner {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.55em; padding: 11% 9%;
+  color: var(--ink); text-align: center;
+  font-size: 3.7cqw; line-height: 1.5;
+}
+.text-inner p { max-width: 34ch; }
+.text-spread-num {
+  position: absolute; bottom: 5%; left: 0; right: 0;
+  font-size: 2.4cqw; letter-spacing: 0.2em; color: var(--gold-deep); opacity: 0.6;
+}
+
+/* --- front matter (book.front): a title plate + a text-only note ---
+   An optional opening between the cover and spread 1, e.g. "A note before you
+   begin" on the second edition of An Honest Primer on AI (Gary, 2026-11-30).
+   Ported from that book's legacy site. A book without `front` renders none of
+   these classes. */
+.page--front { background: var(--paper); }
+.page--front .plate-inner { gap: 0.8rem; }
+.front-eyebrow {
+  font-size: 2.4cqw; letter-spacing: 0.32em; text-transform: uppercase;
+  color: var(--gold-deep); margin: 0;
+}
+.front-title {
+  font-size: 6.4cqw; line-height: 1.1; font-weight: 600; color: var(--ink);
+  max-width: 14ch; margin: 0;
+}
+.front-sub { font-size: 3.4cqw; font-style: italic; color: var(--gold-deep); margin: 0; }
+/* left-aligned prose in the same 34ch column as a story page, so it keeps
+   clear of the nav arrows that straddle the page edge on a phone */
+.front-note { text-align: left; }
+.front-note p { width: 100%; max-width: 34ch; margin: 0; }
+.front-note .front-kicker {
+  font-size: 2.4cqw; letter-spacing: 0.26em; text-transform: uppercase;
+  color: var(--gold-deep); text-align: center; margin-bottom: 0.4em;
+}
+.front-note .front-signature { font-style: italic; text-align: right; margin-top: 0.4em; }
+.front-link {
+  color: var(--gold-deep); text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--gold) 70%, transparent);
+  text-underline-offset: 0.18em; cursor: pointer;
+}
+.front-link:hover { color: var(--ink); }
+
+/* --- closing plate ---
+   The back cover reads as a real cinematic back cover that BLENDS INTO the dark
+   reader stage, never a pale card floating on the dark (Gary, 2026-07-19,
+   platform-wide). The book's final art fills the plate under a warm dark scrim,
+   and the verse + dedication glow in warm light over it. */
+.page--closing { background: var(--desk); }
+.page--closing .closing-art {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center; opacity: 0.9; z-index: 0;
+}
+/* warm dark scrim over the art so text stays readable on any closing image */
+.page--closing::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(ellipse 100% 82% at 50% 42%, rgba(22,17,11,0.34), rgba(22,17,11,0.84));
+}
+.page--closing .plate-inner { position: relative; z-index: 1; gap: 0.9rem; padding: 11% 9%; }
+.closing-verse {
+  font-size: 3.4cqw; font-style: italic; line-height: 1.6; max-width: 32ch;
+  color: var(--wisp, #ffe9b8); text-shadow: 0 1px 10px rgba(0,0,0,0.5);
+}
+.closing-ref {
+  font-size: 2.4cqw; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold);
+}
+.closing-note { margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.5em; }
+.closing-note p { font-size: 3cqw; line-height: 1.5; max-width: 34ch; color: #e6d8ba; }
+
+/* --- page seek: scrubber + thumbnail preview + jump-to-page grid --- */
+.seek { display: flex; align-items: center; gap: 0.6rem; width: min(88vw, 30rem); }
+.seek-track-wrap { position: relative; flex: 1 1 auto; display: flex; align-items: center; }
+.seek-range { width: 100%; height: 1.1rem; margin: 0; cursor: pointer; accent-color: var(--gold); }
+.grid-btn {
+  flex: none; background: none; border: 1px solid rgba(217,164,65,0.5);
+  color: var(--gold-deep); border-radius: 8px; width: 1.9rem; height: 1.9rem;
+  cursor: pointer; font-size: 0.9rem; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.grid-btn:hover { background: rgba(217,164,65,0.14); border-color: rgba(217,164,65,0.8); }
+.seek-preview {
+  position: absolute; bottom: 1.5rem; transform: translateX(-50%);
+  pointer-events: none; z-index: 60; width: 128px; padding: 5px;
+  border-radius: 10px; background: var(--paper);
+  border: 1px solid rgba(217,164,65,0.55); box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+  text-align: center;
+}
+.seek-preview img { display: block; width: 100%; height: auto; border-radius: 5px; }
+.seek-preview span { display: block; margin-top: 3px; font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-deep); }
+
+.page-grid-overlay {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center;
+  justify-content: center; padding: 4vmin; background: rgba(18,14,9,0.68);
+}
+.page-grid-panel {
+  display: flex; flex-direction: column; width: 100%; max-width: 940px;
+  max-height: 86vh; overflow: hidden; border-radius: 14px;
+  background: var(--paper); box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+}
+.page-grid-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.8rem 1.1rem; border-bottom: 1px solid rgba(46,42,36,0.12);
+}
+.page-grid-head span { font-size: 0.7rem; letter-spacing: 0.26em; color: var(--gold-deep); }
+.page-grid-close {
+  background: none; border: none; color: var(--ink); opacity: 0.6;
+  font-size: 1rem; cursor: pointer; line-height: 1; padding: 0.2rem 0.4rem;
+}
+.page-grid-close:hover { opacity: 1; }
+.page-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 0.7rem; padding: 1rem; overflow-y: auto;
+}
+.page-grid-item {
+  display: flex; flex-direction: column; padding: 0; cursor: pointer;
+  background: none; border: 2px solid transparent; border-radius: 9px;
+}
+.page-grid-item img {
+  width: 100%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: 6px; background: rgba(46,42,36,0.06); display: block;
+}
+.page-grid-item span {
+  padding: 4px 0 2px; font-size: 0.62rem; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--ink); opacity: 0.65;
+}
+.page-grid-item:hover { border-color: rgba(217,164,65,0.6); }
+.page-grid-item--current { border-color: var(--gold-deep); }
+.page-grid-item--current span { color: var(--gold-deep); opacity: 1; }
+
+/* seek toggle lives in the controls pill and reveals/hides the scrubber row */
+.seek-toggle {
+  flex: none; width: 2.1rem; height: 2.1rem; border-radius: 999px;
+  background: none; border: 1px solid rgba(217,164,65,0.5); color: var(--gold-deep);
+  cursor: pointer; font-size: 1rem; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.seek-toggle:hover { background: rgba(217,164,65,0.12); border-color: rgba(217,164,65,0.8); }
+.seek-toggle--on { background: rgba(217,164,65,0.18); border-color: var(--gold-deep); }
+
+@media (orientation: landscape) {
+  .controls > .seek { gap: 0.55rem !important; padding: 0.35rem 0.7rem; width: min(70vw, 26rem); }
+}
+@media (max-width: 640px) {
+  .seek { width: 90vw; }
+  .seek-preview { width: 104px; }
+  .page-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+}
+
+/* ---- stable playback controls ---- */
+.counter-slot {
+  flex: 0 0 auto;
+  width: 10rem;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+/* ---- portrait phone: ONE fixed glass bar, the same treatment landscape
+   earned — never the raw wrapped row. The stage reserves room for it via
+   padding-bottom, and the book floats in the remaining space. ---- */
+@media (max-width: 700px) and (orientation: portrait) {
+  .pbr-stage {
+    padding: 0.75rem 0 calc(6.2rem + env(safe-area-inset-bottom));
+  }
+  .controls {
+    /* was `animation: none; opacity: 1`; see the landscape note above */
+    animation: controls-in 0.6s ease 0.05s both !important;
+    transform: none !important;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(0.65rem + env(safe-area-inset-bottom));
+    width: fit-content;
+    max-width: calc(100vw - 0.75rem);
+    margin: 0 auto !important;
+    z-index: 20;
+    gap: 0.5rem !important;
+  }
+  .controls > .controls-playback {
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 0.4rem !important;
+    max-width: 100%;
+    background: rgba(22, 17, 11, 0.82);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(194, 161, 92, 0.28);
+    border-radius: 999px;
+    padding: 0.4rem 0.55rem;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  /* Arrows sit on the spread box (base rules above), not fixed to the
+     viewport. History, so this is not re-litigated: a separate row under the
+     pill (Gary 2026-07-20, arrows must not crowd the playback pill), then
+     fixed at the screen edges (2026-07-28, "attached to the spreads like on
+     horizontal"), now truly attached to the spread itself (2026-08-07,
+     within the player, centered on the artwork). The straddle shrinks to 40%
+     here because the art runs nearly full-bleed on a portrait phone: 40% of
+     2.5rem is exactly the 1rem column padding, so nothing pokes past the
+     viewport edge. */
+  .nav-btn--prev { transform: translate(-40%, -50%); }
+  .nav-btn--next { transform: translate(40%, -50%); }
+  .nav-btn { width: 2.5rem; height: 2.5rem; flex: none; }
+  .listen-btn { width: 2.6rem; height: 2.6rem; flex: none; }
+  .seek-toggle { width: 2.2rem; height: 2.2rem; flex: none; }
+  .counter-slot {
+    width: auto;
+    min-width: 3.2rem;
+    flex: 0 1 auto;
+    font-size: 0.64rem;
+    letter-spacing: 0.1em;
+  }
+  .counter-slot .counter-num { font-size: 1.3em; }
+  .counter-slot .counter-of { margin: 0 0.35em; }
+  /* the continuous toggle collapses to an icon-only circle in the bar */
+  .continuous-btn { padding: 0; width: 2.2rem; height: 2.2rem; justify-content: center; flex: none; }
+  .continuous-btn-label { display: none; }
+  /* the seek row (when opened) becomes its own small glass pill above the bar */
+  .controls > .seek {
+    width: calc(100vw - 1.5rem);
+    background: rgba(22, 17, 11, 0.82);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(194, 161, 92, 0.28);
+    border-radius: 999px;
+    padding: 0.45rem 0.8rem;
+  }
+}
+
+/* ---- playback speed cycler ---- */
+.rate-btn {
+  color: var(--gold-deep);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1; text-transform: none;
+  border: 1px solid rgba(217, 164, 65, 0.45);
+  border-radius: 999px;
+  width: 2.4rem; height: 2.4rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.78rem; font-weight: 600; letter-spacing: 0; cursor: pointer; background: none;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+.rate-btn:hover { background: rgba(217, 164, 65, 0.12); border-color: rgba(217, 164, 65, 0.8); }
+.rate-btn--on { background: rgba(217, 164, 65, 0.18); border-color: var(--gold-deep); }
+@media (orientation: landscape) {
+  .rate-btn { width: 2.5rem; height: 2.5rem; }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .rate-btn { width: 2.2rem; height: 2.2rem; font-size: 0.68rem; flex: none; }
+}
+
+.counter-slot .counter-num {
+  font-size: 1.5em; font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1; letter-spacing: 0.02em;
+}
+.counter-slot .counter-of {
+  font-size: 0.78em; letter-spacing: 0.2em; text-transform: uppercase;
+  opacity: 0.7; margin: 0 0.55em;
+}
+
+/* continuous "keep playing" toggle in the control bar */
+.continuous-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34em;
+  padding: 0.28rem 0.66rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--gold-deep) 45%, transparent);
+  background: transparent;
+  color: var(--gold-deep);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.continuous-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+/* ON state: a filled gold pill. The label and icon MUST be forced dark here and
+   not left to inherit, or the content vanishes into the fill and the control
+   reads as a blank gold lozenge (Gary, on live landscape: "when the autoplay
+   button is selected, you can't even see what it says"). The theme layer sets
+   --desk per book, so this pins a literal ink value rather than trusting a var
+   that a book could theme toward its own background. */
+.continuous-btn--on,
+.continuous-btn--on .continuous-btn-label,
+.continuous-btn--on svg {
+  color: #17120c;
+}
+.continuous-btn--on {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.continuous-btn--on svg { fill: currentColor; }
+.continuous-btn-label {
+  line-height: 1;
+}
+
+/* "Next: <title>" beat shown on the closing plate while continuous is on */
+.backcover-next {
+  position: absolute;
+  top: 1.1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--desk) 72%, transparent);
+  backdrop-filter: blur(4px);
+  color: var(--paper);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+}
+.backcover-next-label {
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--gold);
+  font-size: 0.58rem;
+}
+.backcover-next-title {
+  font-weight: 600;
+}
+.backcover-next-stop {
+  border: 1px solid color-mix(in oklab, var(--paper) 40%, transparent);
+  background: transparent;
+  color: var(--paper);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.backcover-next-stop:hover {
+  border-color: var(--paper);
+}
+
+/* ---- READ-ALONG (karaoke) -------------------------------------------------
+   One short line at a time, large, in the space above the book that the layout
+   was already leaving empty, so the painting is never covered.
+
+   THE SLOT IS A FIXED HEIGHT. Read-along units vary from one wrapped line to
+   three, and letting the block size itself shoves the artwork up and down the
+   page every time the line advances. Reserving the tallest case and centring
+   inside it keeps the art perfectly still. */
+.pbr-stage.is-karaoke .page-caption {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.karaoke-slot {
+  /* OVERLAID ON THE ARTWORK, INSIDE THE ART BOX. The slot is a child of
+     .book-shadow (position:relative) and is absolutely positioned just above the
+     picture's own bottom edge, so the line reads as a caption ON the painting,
+     the way a subtitle sits on a film frame.
+
+     WHY NOT THE TWO EARLIER APPROACHES. Pinned to the viewport, the position:fixed
+     control bar (z-index 20) covered it. In flow as a sibling below the artwork,
+     it still collided with that bar at common window sizes AND cost the artwork
+     height to reserve the space. Sitting inside the art box cannot collide with
+     the bar at all, because the line is above the art's bottom edge, and the
+     artwork gives up nothing.
+
+     FIXED HEIGHT is kept so the line never jitters as units advance. */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3.5%;
+  z-index: 6; /* above the art and the .page-caption plate (z-index 5) */
+  height: 2.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 clamp(0.6rem, 3vw, 2rem);
+  pointer-events: none;
+  background: none;
+}
+@media (orientation: landscape) {
+  .karaoke-slot { height: 2.2rem; }
+}
+.karaoke-line {
+  /* A ROUNDED PILL behind the words only, the way caption players do it, sized
+     to the text rather than to the screen.
+
+     ONE LINE, NEVER WRAPPED. Units are pre-split to fit (toOneLiners); nowrap is
+     the backstop so an unexpected long token shrinks instead of wrapping. */
+  display: inline-block;
+  max-width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.4em 0.95em 0.45em;
+  border-radius: 999px;
+  background: rgba(14, 11, 8, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
+  font-size: clamp(0.95rem, min(3.6vw, 4.4vh), 1.8rem);
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--pbr-ink, #f4e7c8) 70%, transparent);
+}
+.karaoke-w { transition: color 120ms linear; }
+.karaoke-w.is-past { color: color-mix(in srgb, var(--pbr-ink, #f4e7c8) 40%, transparent); }
+.karaoke-w.is-now {
+  color: var(--pbr-gold, #ffd479);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--pbr-gold, #ffd479) 45%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .karaoke-w, .pbr-stage.is-karaoke .page-caption { transition: none; }
+}
+
+/* Full screen: the stage becomes the whole viewport and the artwork claims it. */
+.pbr-stage.is-fullscreen {
+  background: #0b0906;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.pbr-stage.is-fullscreen .pbr-column { gap: 0.75rem; }
+
+/* ---- "turn your phone sideways" invitation ----------------------------------
+
+   Every book here is a two-page SPREAD. On a portrait phone the two half-pages
+   have to share ~390px, so each one lands near 180px and the art stops being
+   readable (Alex Park, 2026-08-05: "I wish this was more mobile friendly").
+   Rotating fixes it in two seconds, and a reader has no way to know that, so
+   the book says so on arrival.
+
+   NEVER A HARD BLOCK. Orientation lock is common, a propped or mounted phone
+   cannot be turned, and iOS honours a system lock the page cannot detect. The
+   panel therefore ships with a real escape hatch as its focused first control,
+   resolves itself the moment the phone turns, and asks only once per session.
+   Shown/hidden by RotateHint.tsx, which owns the media query. ------------- */
+.rotate-hint {
+  position: fixed;
+  inset: 0;
+  /* above every other layer in this file: the control bar and nav arrows (20),
+     the seek preview (60), and the jump-to-a-page overlay (100) */
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+.rotate-hint-veil {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--desk, #16110b) 88%, transparent);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+.rotate-hint-card {
+  position: relative;
+  width: min(21rem, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.6rem;
+  padding: 1.5rem 1.4rem 1.25rem;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d9a441) 26%, transparent);
+  background: rgba(22, 17, 11, 0.9);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: rotate-hint-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes rotate-hint-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+.rotate-hint-eyebrow {
+  margin: 0.35rem 0 0;
+  font-size: 0.6rem;
+  letter-spacing: 0.28em;
+  color: var(--gold-deep, #c2a15c);
+}
+.rotate-hint-title {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  color: var(--paper, #faf4e8);
+}
+.rotate-hint-body {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--paper, #faf4e8) 66%, transparent);
+}
+.rotate-hint-btn {
+  margin-top: 0.5rem;
+  width: 100%;
+  padding: 0.72rem 1rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d9a441) 55%, transparent);
+  background: color-mix(in srgb, var(--gold, #d9a441) 14%, transparent);
+  color: var(--gold, #d9a441);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.rotate-hint-btn:hover { background: color-mix(in srgb, var(--gold, #d9a441) 22%, transparent); }
+.rotate-hint-btn:focus-visible { outline: 2px solid var(--gold, #d9a441); outline-offset: 3px; }
+.rotate-hint-link {
+  border: none;
+  background: none;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.78rem;
+  color: color-mix(in srgb, var(--paper, #faf4e8) 52%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.rotate-hint-link:hover { color: color-mix(in srgb, var(--paper, #faf4e8) 78%, transparent); }
+
+/* ---- the phone, turning ----
+   One 4s timeline drives three elements. The FRAME rotates a quarter turn; the
+   SPREAD inside counter-rotates by the same amount so its contents stay upright
+   the way a real screen's do, and swaps its box from tall to wide, so the two
+   half-pages visibly go from cramped slivers to near-square pages. That swap is
+   the whole argument the panel is making, drawn instead of described. */
+.rotate-hint-anim {
+  position: relative;
+  width: 122px;
+  height: 122px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rotate-hint-arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--gold-deep, #c2a15c);
+  animation: rotate-hint-arc 4s cubic-bezier(0.66, 0, 0.34, 1) infinite;
+}
+.rotate-hint-phone {
+  position: relative;
+  width: 62px;
+  height: 108px;
+  border-radius: 11px;
+  border: 2px solid color-mix(in srgb, var(--gold, #d9a441) 62%, transparent);
+  background: rgba(10, 8, 5, 0.9);
+  animation: rotate-hint-phone 4s cubic-bezier(0.66, 0, 0.34, 1) infinite;
+}
+.rotate-hint-speaker {
+  position: absolute;
+  top: 3.5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold, #d9a441) 45%, transparent);
+}
+.rotate-hint-screen {
+  position: absolute;
+  inset: 7px 3px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+/* The two half-pages are absolutely positioned in PERCENTAGES of the screen and
+   animate between a side-by-side pair of slivers (portrait) and a stacked pair
+   of near-square halves (landscape). Stacked in the phone's local frame reads as
+   SIDE BY SIDE once the frame has turned a quarter, which is the argument the
+   panel is making, drawn.
+
+   Why not counter-rotate one spread element instead: any non-square box rotating
+   inside a tight non-square screen sweeps outside it halfway through the turn, so
+   the first version tore its own pages against overflow:hidden at 45 degrees.
+   Percentages of the parent can never leave the parent. */
+.rotate-hint-page {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--paper, #faf4e8) 78%, transparent);
+}
+.rotate-hint-page--l { animation: rotate-hint-page-l 4s cubic-bezier(0.66, 0, 0.34, 1) infinite; }
+.rotate-hint-page--r { animation: rotate-hint-page-r 4s cubic-bezier(0.66, 0, 0.34, 1) infinite; }
+@keyframes rotate-hint-phone {
+  0%, 16%   { transform: rotate(0deg); }
+  36%, 84%  { transform: rotate(-90deg); }
+  100%      { transform: rotate(0deg); }
+}
+@keyframes rotate-hint-page-l {
+  0%, 16%   { left: 0; top: 0; width: 48%; height: 100%; }
+  36%, 84%  { left: 0; top: 0; width: 100%; height: 48%; }
+  100%      { left: 0; top: 0; width: 48%; height: 100%; }
+}
+@keyframes rotate-hint-page-r {
+  0%, 16%   { left: 52%; top: 0; width: 48%; height: 100%; }
+  36%, 84%  { left: 0; top: 52%; width: 100%; height: 48%; }
+  100%      { left: 52%; top: 0; width: 48%; height: 100%; }
+}
+@keyframes rotate-hint-arc {
+  0%, 12%   { opacity: 0; }
+  26%, 40%  { opacity: 0.95; }
+  54%, 100% { opacity: 0; }
+}
+
+/* Motion is decoration: the still frame has to carry the message on its own, so
+   reduced-motion freezes the phone in the state we are recommending. */
+@media (prefers-reduced-motion: reduce) {
+  .rotate-hint-card { animation: none; }
+  .rotate-hint-phone { animation: none; transform: rotate(-90deg); }
+  .rotate-hint-page { animation: none; left: 0; width: 100%; height: 48%; }
+  .rotate-hint-page--l { top: 0; }
+  .rotate-hint-page--r { top: 52%; }
+  .rotate-hint-arc { animation: none; opacity: 0.7; }
+}
+
+/* A short phone in landscape (the state we just asked for) has no room for a
+   tall card, and the panel is gone there anyway; this only guards a tablet
+   that lands in the query while short. */
+@media (max-height: 460px) {
+  .rotate-hint-anim { width: 92px; height: 92px; }
+  .rotate-hint-card { padding: 1.1rem 1.2rem 1rem; gap: 0.45rem; }
+  .rotate-hint-title { font-size: 1.12rem; }
+}
