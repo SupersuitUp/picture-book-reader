@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>picture-book-reader mount check</title>
+<link rel="stylesheet" href="/dist/reader.css">
+<style>html, body { margin: 0; background: #16110b; }</style>
+</head>
+<body>
+<div id="book"></div>
+<script>
+  // ?mode=global loads the classic script (window.PictureBookReader);
+  // ?mode=module imports the ES module. Every file goes through resolveAsset,
+  // which maps the reader's .webp names onto the fixture's .svg plates and adds
+  // a key, the way the library adds its ?lk= key.
+  window.__mode = new URLSearchParams(location.search).get("mode") || "global";
+  window.__resolve = (kind, name) =>
+    "/check/fixture/" + (kind === "art" ? "spreads" : "audio") + "/" + name.replace(/\.webp$/, ".svg") + "?lk=check";
+  window.__mount = async (api) => {
+    const book = await (await fetch("/check/fixture/book.json")).json();
+    window.__reader = api.mountReader(document.getElementById("book"), {
+      book, resolveAsset: window.__resolve, rotateHint: false,
+    });
+  };
+  if (window.__mode === "global") {
+    const s = document.createElement("script");
+    s.src = "/dist/mount.global.js";
+    s.onload = () => window.__mount(window.PictureBookReader);
+    document.head.appendChild(s);
+  }
+</script>
+<script type="module">
+  if (window.__mode === "module") {
+    const api = await import("/dist/mount.js");
+    window.__mount(api);
+  }
+</script>
+</body>
+</html>

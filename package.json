@@ -34,7 +34,8 @@
     "build": "pnpm run clean && tsup && node scripts/copy-css.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm run typecheck && pnpm run build && pnpm test"
+    "check": "pnpm run typecheck && pnpm run build && pnpm test",
+    "check:browser": "node check/flip-check.mjs"
   },
   "peerDependencies": {
     "react": ">=19",
