@@ -34,20 +34,23 @@ import {
   prefetchTargetsFor,
   type NarrationTargets,
 } from "./narration-prefetch";
+import { toResolver, type AssetSource } from "./assets";
 
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 
-export function coverSrc(assetBase: string) {
-  return `${assetBase}/spreads/spread-00-cover.webp`;
+/** The cover's art. `assets` is a base path (the old `assetBase`) or a resolver. */
+export function coverSrc(assets: AssetSource) {
+  return toResolver(assets)("art", "spread-00-cover.webp");
 }
-export function spreadSrc(assetBase: string, s: number) {
-  return `${assetBase}/spreads/spread-${pad2(s)}.webp`;
+/** Spread `s`'s art; spread N+1 is the closing plate. */
+export function spreadSrc(assets: AssetSource, s: number) {
+  return toResolver(assets)("art", `spread-${pad2(s)}.webp`);
 }
 
-/** The front note's narration clip, `${assetBase}/audio/front-note.mp3`. */
+/** The front note's narration clip, audio `front-note.mp3`. */
 export const FRONT_NOTE_CLIP = "front-note";
 
-type PrefetchOpts = { assetBase: string; hasAudio: boolean; listening: boolean };
+type PrefetchOpts = { assetBase: AssetSource; hasAudio: boolean; listening: boolean };
 
 export type BookGeometry = ReturnType<typeof bookGeometry>;
 
@@ -88,11 +91,11 @@ export function bookGeometry(n: number, hasFront: boolean) {
     if (v >= SEEK_MAX) return "end";
     return `spread-${pad2(v - F)}`;
   };
-  const audioForSlot = (v: number, assetBase: string) =>
-    `${assetBase}/audio/${clipFor(v)}.mp3`;
-  const timingsForSlot = (v: number, assetBase: string) =>
-    `${assetBase}/audio/${clipFor(v)}.timings.json`;
-  const narrationForSlot = (v: number, assetBase: string): NarrationTargets =>
+  const audioForSlot = (v: number, assets: AssetSource) =>
+    toResolver(assets)("audio", `${clipFor(v)}.mp3`);
+  const timingsForSlot = (v: number, assets: AssetSource) =>
+    toResolver(assets)("audio", `${clipFor(v)}.timings.json`);
+  const narrationForSlot = (v: number, assetBase: AssetSource): NarrationTargets =>
     F === 0
       ? narrationTargets(v, N, assetBase)
       : { audio: audioForSlot(v, assetBase), timings: timingsForSlot(v, assetBase) };
@@ -116,7 +119,7 @@ export function bookGeometry(n: number, hasFront: boolean) {
   };
 
   /** the note has no art of its own, so its thumbnail is the cover */
-  const thumbForSlot = (v: number, assetBase: string) => {
+  const thumbForSlot = (v: number, assetBase: AssetSource) => {
     if (v <= 0 || isFront(v)) return coverSrc(assetBase);
     return spreadSrc(assetBase, spreadForSlot(v));
   };

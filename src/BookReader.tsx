@@ -21,6 +21,7 @@ import { claimPlayback } from "./exclusive-playback";
 import { emphasisForWords, parseEmphasis, stripEmphasis } from "./emphasis";
 import { spreadArtWindow } from "./art-window";
 import { bookGeometry, coverSrc, pad2, spreadSrc } from "./geometry";
+import type { AssetResolver, AssetSource } from "./assets";
 import { NarrationPrefetcher } from "./narration-prefetch";
 import { createReadingTracker, type ReadingEvent, type ReadingTracker, type Via, type PageKey } from "./reading-events";
 
@@ -96,9 +97,16 @@ function FrontLine({ text, link }: { text: string; link?: { phrase: string; href
 export type PictureBookReaderProps = {
   /** the book manifest (identity + spreads + theme) */
   book: Book;
-  /** base URL for this book's assets; art at `${assetBase}/spreads/*`,
-   *  narration at `${assetBase}/audio/*` */
-  assetBase: string;
+  /** base URL for this book's files: art under `<assetBase>/spreads/`,
+   *  narration under `<assetBase>/audio/`. The default for `resolveAsset`. */
+  assetBase?: string;
+  /** where each file is fetched from, when the files are not plain paths under
+   *  one base (a key on every request, a signed URL per file). Called with
+   *  `("art", "spread-01.webp")`, `("audio", "spread-01.mp3")`,
+   *  `("audio", "spread-01.timings.json")` and so on; see assets.ts. It wins
+   *  over `assetBase`. The reader re-reads it only when the address it gives
+   *  for the cover changes, so an inline function is safe. */
+  resolveAsset?: AssetResolver;
   /** universe/extension flourish rendered at the top of the closing plate
    *  (e.g. the Nation of Fire breathing wisp). Optional; base ships nothing. */
   closingOrnament?: ReactNode;
@@ -165,12 +173,14 @@ export type PictureBookReaderProps = {
 
 /**
  * The reusable page-turning, listen-along picture-book reader. Universe-agnostic:
- * everything book-specific arrives via the `book` manifest and `assetBase`.
+ * everything book-specific arrives via the `book` manifest and its files
+ * (`assetBase` or `resolveAsset`).
  * Extension layers (nof-picture-book-reader) compose over it via props/slots.
  */
 export function PictureBookReader({
   book,
   assetBase,
+  resolveAsset,
   closingOrnament,
   endSlot,
   endPanel,
@@ -191,6 +201,25 @@ export function PictureBookReader({
   rotateHint = true,
   onEvent,
 }: PictureBookReaderProps) {
+  // ASSETS. Every file the reader requests is addressed through ONE source: the
+  // host's `resolveAsset`, else `assetBase` (see assets.ts). Its identity follows
+  // the FILES, not the function: a host may pass a fresh function every render,
+  // and a new identity here would rebuild `pages` and re-render the flipbook
+  // mid-flip. So it changes only when the cover's address changes (a book swap).
+  const resolveRef = useRef(resolveAsset);
+  resolveRef.current = resolveAsset;
+  const assetKey = resolveAsset
+    ? resolveAsset("art", "spread-00-cover.webp")
+    : (assetBase ?? "");
+  const hasResolver = !!resolveAsset;
+  const assets = useMemo<AssetSource>(
+    () =>
+      hasResolver
+        ? (kind, name) => (resolveRef.current as AssetResolver)(kind, name)
+        : (assetBase ?? ""),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assetKey, hasResolver]
+  );
   const SPREADS = book.spreads;
   const N = SPREADS.length;
   const hasFront = !!book.front;
@@ -271,7 +300,7 @@ export function PictureBookReader({
     audioRef,
     timingsUrl:
       listening && karaokeLines.length
-        ? g.timingsForSlot(karaokeSlot, assetBase)
+        ? g.timingsForSlot(karaokeSlot, assets)
         : null,
     lines: karaokeLines,
     enabled: listening,
@@ -285,9 +314,9 @@ export function PictureBookReader({
   if (prefetcher.current == null) prefetcher.current = new NarrationPrefetcher();
   useEffect(() => {
     prefetcher.current?.warm(
-      g.prefetchTargetsForSlot(karaokeSlot, { assetBase, hasAudio, listening })
+      g.prefetchTargetsForSlot(karaokeSlot, { assetBase: assets, hasAudio, listening })
     );
-  }, [karaokeSlot, g, assetBase, hasAudio, listening]);
+  }, [karaokeSlot, g, assets, hasAudio, listening]);
   // IDLE WARM: while the reader SITS on a page and is NOT listening, warm THAT page's
   // clip, so the first tap on Listen plays immediately instead of waiting out a
   // function invocation, a signed-URL mint, a 302 and a fresh connection to storage.
@@ -303,7 +332,7 @@ export function PictureBookReader({
   const IDLE_WARM_DELAY_MS = 700;
   useEffect(() => {
     const targets = g.idlePrefetchTargetsForSlot(karaokeSlot, {
-      assetBase,
+      assetBase: assets,
       hasAudio,
       listening,
     });
@@ -316,18 +345,18 @@ export function PictureBookReader({
     }
     const t = setTimeout(() => prefetcher.current?.warm(targets), IDLE_WARM_DELAY_MS);
     return () => clearTimeout(t);
-  }, [karaokeSlot, g, assetBase, hasAudio, listening]);
+  }, [karaokeSlot, g, assets, hasAudio, listening]);
   // Warm THIS page's clip the instant a finger goes down on Listen, with no dwell.
   // Belt and braces for the reader who lands and presses inside the delay above; the
   // prefetcher dedupes by URL, so when the dwell already fired this costs nothing.
   const warmCurrentNow = useCallback(() => {
     const targets = g.idlePrefetchTargetsForSlot(karaokeSlot, {
-      assetBase,
+      assetBase: assets,
       hasAudio,
       listening,
     });
     if (targets) prefetcher.current?.warm(targets);
-  }, [karaokeSlot, g, assetBase, hasAudio, listening]);
+  }, [karaokeSlot, g, assets, hasAudio, listening]);
   useEffect(() => () => prefetcher.current?.reset(), []);
 
   const [rate, setRate] = useState(1);
@@ -444,12 +473,12 @@ export function PictureBookReader({
       stopListening();
       return;
     }
-    el.src = g.audioForSlot(g.slotForPage(page), assetBase);
+    el.src = g.audioForSlot(g.slotForPage(page), assets);
     el.play().then(
       () => setListening(true),
       () => setListening(false)
     );
-  }, [listening, page, g, assetBase, stopListening, engage]);
+  }, [listening, page, g, assets, stopListening, engage]);
   // Only one book plays at a time, page-wide: while this reader narrates it
   // holds the playback claim, and any other reader starting up pauses this
   // one through stopListening. The claim releases itself when listening ends
@@ -468,7 +497,7 @@ export function PictureBookReader({
     if (!listening) return;
     const el = audioRef.current;
     if (!el) return;
-    const src = g.audioForSlot(g.slotForPage(page), assetBase);
+    const src = g.audioForSlot(g.slotForPage(page), assets);
     if (!el.src.endsWith(src)) {
       el.src = src;
       el.play().catch(() => setListening(false));
@@ -490,7 +519,7 @@ export function PictureBookReader({
         if (loop) {
           const firstSlot = g.slotForSpread(1);
           const first = g.pageForSlot(firstSlot);
-          el.src = g.audioForSlot(firstSlot, assetBase);
+          el.src = g.audioForSlot(firstSlot, assets);
           el.playbackRate = rate;
           el.play().catch(() => setListening(false));
           setPage(first);
@@ -521,7 +550,7 @@ export function PictureBookReader({
       // state forward, and jump the flipbook so it's already on the right page
       // when the tab/screen becomes active again (visibilitychange also resyncs).
       const nextSlot = g.slotForPage(page) + 1;
-      el.src = g.audioForSlot(nextSlot, assetBase);
+      el.src = g.audioForSlot(nextSlot, assets);
       el.playbackRate = rate;
       el.play().catch(() => setListening(false));
       const target = g.pageForSlot(nextSlot);
@@ -530,7 +559,7 @@ export function PictureBookReader({
     };
     el.addEventListener("ended", onEnded);
     return () => el.removeEventListener("ended", onEnded);
-  }, [listening, page, rate, g, assetBase, LAST_PAGE, continuousActive, onAdvance, loop]);
+  }, [listening, page, rate, g, assets, LAST_PAGE, continuousActive, onAdvance, loop]);
 
   // When the tab/screen becomes active again, snap the flipbook to wherever the
   // narration advanced while it was hidden — the hidden-path auto-advance above
@@ -567,7 +596,7 @@ export function PictureBookReader({
         album: book.title,
         artwork: [
           {
-            src: new URL(coverSrc(assetBase), window.location.href).href,
+            src: new URL(coverSrc(assets), window.location.href).href,
             sizes: "512x512",
             type: "image/webp",
           },
@@ -603,7 +632,7 @@ export function PictureBookReader({
       setH("previoustrack", null);
       setH("nexttrack", null);
     };
-  }, [listening, page, g, assetBase, book.author, book.title, prev, next, stopListening]);
+  }, [listening, page, g, assets, book.author, book.title, prev, next, stopListening]);
 
   // SPREAD ART WINDOW. Every page of the flipbook is mounted at once and stacked in
   // the same place, so `loading="lazy"` loads ALL of them: 23-28MB of plates requested
@@ -613,25 +642,25 @@ export function PictureBookReader({
   // re-rendering the StPageFlip subtree mid-flip triggers phantom auto-flips.
   const artNodes = useRef(new Map<number, Set<HTMLImageElement>>());
   const artShown = useRef(new Set<number>());
-  // A book swap in a continuous session re-points assetBase and rebuilds `pages`.
+  // A book swap in a continuous session re-points assets and rebuilds `pages`.
   // Reset HERE, during render, not in an effect: the new <img> nodes register during
   // commit, which is BEFORE effects run, so an effect that cleared the map would throw
   // away the very nodes the next line is about to hand art to.
-  const artBase = useRef(assetBase);
-  if (artBase.current !== assetBase) {
-    artBase.current = assetBase;
+  const artBase = useRef(assets);
+  if (artBase.current !== assets) {
+    artBase.current = assets;
     artNodes.current = new Map();
     artShown.current = new Set();
   }
   const showArt = useCallback(
     (n: number) => {
       artShown.current.add(n);
-      const src = spreadSrc(assetBase, n);
+      const src = spreadSrc(assets, n);
       for (const el of artNodes.current.get(n) ?? []) {
         if (!el.getAttribute("src")) el.setAttribute("src", src);
       }
     },
-    [assetBase]
+    [assets]
   );
   // One stable ref callback per spread: `pages` is built once, so these are too.
   const registerArt = useCallback(
@@ -642,10 +671,10 @@ export function PictureBookReader({
       set.add(el);
       // A node that mounts after its spread entered the window still needs its art.
       if (artShown.current.has(n) && !el.getAttribute("src")) {
-        el.setAttribute("src", spreadSrc(assetBase, n));
+        el.setAttribute("src", spreadSrc(assets, n));
       }
     },
-    [assetBase]
+    [assets]
   );
   useEffect(() => {
     for (const n of spreadArtWindow(g.spreadForSlot(g.slotForPage(page)), N)) showArt(n);
@@ -884,7 +913,7 @@ export function PictureBookReader({
       <div className="page page--cover" key="cover">
         <img
           className="cover-art"
-          src={coverSrc(assetBase)}
+          src={coverSrc(assets)}
           alt={`${book.title} ${book.subtitle}, a book by ${book.author}`}
         />
       </div>,
@@ -960,7 +989,7 @@ export function PictureBookReader({
       <div className="page page--plate page--closing" key="end">
         <img
           className="closing-art"
-          src={spreadSrc(assetBase, N + 1)}
+          src={spreadSrc(assets, N + 1)}
           alt=""
           aria-hidden
           onError={(e) => {
@@ -972,7 +1001,7 @@ export function PictureBookReader({
             const img = e.currentTarget;
             if (img.dataset.fellBack) return;
             img.dataset.fellBack = "1";
-            img.src = coverSrc(assetBase);
+            img.src = coverSrc(assets);
           }}
         />
         <div className="plate-inner">
@@ -989,7 +1018,7 @@ export function PictureBookReader({
     );
     return els;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book, assetBase, LAYOUT, N, closingOrnament, registerArt]);
+  }, [book, assets, LAYOUT, N, closingOrnament, registerArt]);
 
   // Freeze the flipbook element so page-counter re-renders never reach the
   // StPageFlip subtree (re-rendering it mid-flip triggers phantom auto-flips).
@@ -1121,7 +1150,7 @@ export function PictureBookReader({
                 <>
                   <div
                     className="backcover-tint"
-                    style={{ backgroundImage: `url(${spreadSrc(assetBase, N + 1)})` }}
+                    style={{ backgroundImage: `url(${spreadSrc(assets, N + 1)})` }}
                     aria-hidden
                   />
                   <div className="backcover-veil" aria-hidden />
@@ -1321,7 +1350,7 @@ export function PictureBookReader({
                     if (seekWarmTimer.current) clearTimeout(seekWarmTimer.current);
                     seekWarmTimer.current = setTimeout(() => {
                       prefetcher.current?.warm(
-                        g.narrationForSlot(Math.min(Math.max(v, 0), SEEK_MAX), assetBase)
+                        g.narrationForSlot(Math.min(Math.max(v, 0), SEEK_MAX), assets)
                       );
                     }, 250);
                   }}
@@ -1352,7 +1381,7 @@ export function PictureBookReader({
                     className="seek-preview"
                     style={{ left: `${(seekVal / SEEK_MAX) * 100}%` }}
                   >
-                    <img src={g.thumbForSlot(seekVal, assetBase)} alt="" />
+                    <img src={g.thumbForSlot(seekVal, assets)} alt="" />
                     <span className="font-display">
                       {g.labelForSlot(seekVal)}
                     </span>
@@ -1519,7 +1548,7 @@ export function PictureBookReader({
                     }}
                     className={`page-grid-item${slot === v ? " page-grid-item--current" : ""}`}
                   >
-                    <img src={g.thumbForSlot(v, assetBase)} alt="" loading="lazy" />
+                    <img src={g.thumbForSlot(v, assets)} alt="" loading="lazy" />
                     <span className="font-display">{g.gridLabelForSlot(v)}</span>
                   </button>
                 ))}

@@ -55,6 +55,8 @@
  * exclusive playback.
  */
 
+import { toResolver, type AssetSource } from "./assets";
+
 /** What a spread's narration needs, as URLs. */
 export type NarrationTargets = {
   /** the clip itself: the expensive one */
@@ -82,13 +84,14 @@ export function nextNarrationSpread(spread: number, n: number): number | null {
 export function narrationTargets(
   spread: number,
   n: number,
-  assetBase: string
+  assetBase: AssetSource
 ): NarrationTargets {
+  const resolve = toResolver(assetBase);
   const name =
     spread <= 0 ? "cover" : spread > n ? "end" : `spread-${String(spread).padStart(2, "0")}`;
   return {
-    audio: `${assetBase}/audio/${name}.mp3`,
-    timings: `${assetBase}/audio/${name}.timings.json`,
+    audio: resolve("audio", `${name}.mp3`),
+    timings: resolve("audio", `${name}.timings.json`),
   };
 }
 
@@ -99,7 +102,7 @@ export function narrationTargets(
 export function prefetchTargetsFor(opts: {
   spread: number;
   n: number;
-  assetBase: string;
+  assetBase: AssetSource;
   hasAudio: boolean;
   listening: boolean;
 }): NarrationTargets | null {
@@ -136,7 +139,7 @@ export function prefetchTargetsFor(opts: {
 export function idlePrefetchTargetsFor(opts: {
   spread: number;
   n: number;
-  assetBase: string;
+  assetBase: AssetSource;
   hasAudio: boolean;
   listening: boolean;
 }): NarrationTargets | null {
