@@ -80,6 +80,11 @@ jobs:
       #
       # Omitting it leaves npm with no configured credential, which is the state that makes it
       # perform the OIDC exchange. The default registry is already registry.npmjs.org.
+      # pnpm BEFORE setup-node: setup-node v5 reads packageManager, turns on
+      # its pnpm cache and fails with "Unable to locate executable file: pnpm"
+      # when pnpm is not on PATH yet (run 46492603301, 2026-11-30).
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -114,8 +119,6 @@ jobs:
       # This package has a build (dist/ is not committed) and dev dependencies,
       # installed exactly from the committed pnpm lockfile. pnpm comes from
       # package.json's packageManager field.
-      - uses: pnpm/action-setup@v4
-
       - name: Install from the lockfile
         run: pnpm install --frozen-lockfile
 
