@@ -1,11 +1,11 @@
 export { PictureBookReader, default } from "./BookReader";
 export type { PictureBookReaderProps } from "./BookReader";
-export type { Book, BookFront, Spread, SpreadPos, BookTheme } from "./types";
+export type { Book, BookClosing, BookEdition, BookFront, Spread, SpreadPos, BookTheme } from "./types";
 export { bookGeometry, coverSrc, spreadSrc } from "./geometry";
 export { assetsAt } from "./assets";
 export type { AssetKind, AssetResolver, AssetSource } from "./assets";
 export type { BookGeometry } from "./geometry";
-export { themeVars } from "./types";
+export { closingOf, themeVars } from "./types";
 export { initiallyEngaged, engagesOn } from "./engagement";
 export type { EngagementSignal } from "./engagement";
 export { claimPlayback } from "./exclusive-playback";

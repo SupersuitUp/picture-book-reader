@@ -47,6 +47,27 @@ export type BookFront = {
   link?: { phrase: string; href: string };
 };
 
+/** What the closing plate says after the story. Every part is optional but the
+ *  note: a book may close on a quotation (a verse, a line from someone) with its
+ *  reference, or on a note alone. */
+export type BookClosing = {
+  /** the quotation shown first on the closing plate; unset = no quotation */
+  quote?: string;
+  /** whom or where the quotation is from; unset = no reference line */
+  quoteRef?: string;
+  /** the closing note's paragraphs */
+  note: string[];
+};
+
+/** A sister edition of another book: the same book retold for another reader. */
+export type BookEdition = {
+  /** the slug of the book this is an edition of */
+  of: string;
+  /** what makes this edition its own, e.g. "for business leaders". Reading
+   *  events carry it as `edition`. */
+  label: string;
+};
+
 export type Book = {
   slug: string;
   title: string;
@@ -55,9 +76,17 @@ export type Book = {
   refrain?: string;
   shareHint: string;
   layout: "full-spread" | "art-and-text";
-  closingVerse: string;
-  closingVerseRef: string;
-  closingNote: string[];
+  /** the closing plate's quotation, reference and note. Wins over the three
+   *  older fields below, which stay as an alias (see `closingOf`). */
+  closing?: BookClosing;
+  /** @deprecated use `closing.quote` */
+  closingVerse?: string;
+  /** @deprecated use `closing.quoteRef` */
+  closingVerseRef?: string;
+  /** @deprecated use `closing.note` */
+  closingNote?: string[];
+  /** set when this book is a sister edition of another; see BookEdition */
+  edition?: BookEdition;
   /** optional front-matter note page after the cover; see BookFront. Unset =
    *  the book opens cover -> spread 1 exactly as before. */
   front?: BookFront;
@@ -99,6 +128,21 @@ export type Book = {
    *  play continuously. Default false — non-loop books are unaffected. */
   loop?: boolean;
 };
+
+/** The closing plate's words, from `book.closing` or else the older
+ *  `closingVerse`, `closingVerseRef` and `closingNote`. An empty string is no
+ *  quotation, so a book with no verse shows no verse line and no reference. */
+export function closingOf(book: Book): BookClosing {
+  const c: BookClosing = book.closing ?? {
+    quote: book.closingVerse,
+    quoteRef: book.closingVerseRef,
+    note: book.closingNote ?? [],
+  };
+  const out: BookClosing = { note: c.note ?? [] };
+  if (c.quote) out.quote = c.quote;
+  if (c.quoteRef) out.quoteRef = c.quoteRef;
+  return out;
+}
 
 /** CSS custom-property map derived from a BookTheme, applied as inline style on
  *  the reader stage so per-book tokens override the defaults. */

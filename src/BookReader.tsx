@@ -13,7 +13,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { Book } from "./types";
-import { themeVars } from "./types";
+import { closingOf, themeVars } from "./types";
 import { shareUrlFrom } from "./share-url";
 import { RotateHint } from "./RotateHint";
 import { engagesOn, initiallyEngaged } from "./engagement";
@@ -775,6 +775,7 @@ export function PictureBookReader({
         : `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const tracker = createReadingTracker({
       book: book.slug,
+      edition: book.edition?.label,
       session,
       now: () => Date.now(),
       emit: (e) => onEventRef.current?.(e),
@@ -909,6 +910,7 @@ export function PictureBookReader({
   }, [slot]);
 
   const pages = useMemo(() => {
+    const closing = closingOf(book);
     const els = [
       <div className="page page--cover" key="cover">
         <img
@@ -1006,10 +1008,10 @@ export function PictureBookReader({
         />
         <div className="plate-inner">
           {closingOrnament}
-          <p className="font-body closing-verse">{book.closingVerse}</p>
-          <p className="font-display closing-ref">{book.closingVerseRef}</p>
+          {closing.quote && <p className="font-body closing-verse">{closing.quote}</p>}
+          {closing.quoteRef && <p className="font-display closing-ref">{closing.quoteRef}</p>}
           <div className="closing-note font-body">
-            {book.closingNote.map((line, i) => (
+            {closing.note.map((line, i) => (
               <p key={i}>{line}</p>
             ))}
           </div>
