@@ -16,8 +16,11 @@ export default defineConfig([
     format: ["esm"],
     dts: true,
     sourcemap: true,
-    clean: true,
     target: "es2020",
+    // The reader is a client component. esbuild drops the per-file directive
+    // when it bundles, so it goes back on as a banner, or a Next.js server
+    // component that renders the reader would try to run it on the server.
+    banner: { js: '"use client";' },
     external: ["react", "react-dom", "react-pageflip", "react/jsx-runtime"],
   },
   {
