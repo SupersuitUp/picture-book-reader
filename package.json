@@ -1,6 +1,6 @@
 {
   "name": "@supersuit/picture-book-reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A page-turning, listen-along picture book reader for React. Pass a book manifest and where its art and narration live; get a flip book with word-by-word narration highlight, deep links, reading events and a print hook. Also ships a self-contained browser bundle, mountReader(element, props), for pages with no React build.",
   "license": "MIT",
   "type": "module",

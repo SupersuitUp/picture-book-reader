@@ -4,6 +4,12 @@
    owns those. Universe flourishes (e.g. the Nation of Fire wisp) live in the
    extension package, not here. */
 
+/* The reader sizes its own boxes, whatever the host does (Gary, 2026-11-30: the
+   library page has no global border-box reset, so the 100%-wide padded plates
+   measured 118% and their text sat right of center). Scoped to the stage, so the
+   host's own boxes are untouched. */
+.pbr-stage, .pbr-stage *, .pbr-stage *::before, .pbr-stage *::after { box-sizing: border-box; }
+
 .pbr-stage {
   --desk: #16110b;
   --desk-glow: #2c2113;

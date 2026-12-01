@@ -1,5 +1,10 @@
 # Changelog
 
+
+## 0.1.1 (2026-11-30)
+
+- The reader now sets border-box sizing for everything inside it. On a page with no global border-box reset, text on plate pages (a front note's title page, the closing plate) sat right of center.
+
 ## 0.1.0 (2026-11-30)
 
 First release, extracted from the reader behind books.garysheng.com.
